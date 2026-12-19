@@ -383,9 +383,19 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"input path is not a directory: {input_dir}")
     if output_dir.exists() and not output_dir.is_dir():
         parser.error(f"output path exists and is not a directory: {output_dir}")
+    if args.model:
+        args.model = args.model.strip() or None
     binary = resolve_binary(args.realesrgan)
     target = args.min_resolution
     in_place = output_dir.resolve() == input_dir.resolve()
+    model_name = args.model or DEFAULT_MODEL
+    model_scales = MODEL_SCALES.get(model_name, (4,))
+    if model_scales == (4,):
+        print(
+            f"Model {model_name!r} is 4x-only; upscaled images will be 4x "
+            "their original dimensions.",
+            flush=True,
+        )
 
     images = collect_images(
         input_dir, output_dir, recursive=not args.no_recursive, in_place=in_place
