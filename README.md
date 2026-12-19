@@ -34,7 +34,7 @@ paths) and writes results to an output directory:
 | --- | --- |
 | `-r, --min-resolution RES` | Minimum resolution (default `4k`). Presets: `480p`, `720p`/`hd`, `1080p`/`fhd`, `1440p`/`2k`/`qhd`, `4k`/`uhd`, `5k`, `8k`. Or explicit `WIDTHxHEIGHT` / `WIDTH,HEIGHT`, e.g. `3840x2160` or `2560,1440`. |
 | `--realesrgan PATH` | Path to the Real-ESRGAN ncnn-vulkan binary. |
-| `-n, --model NAME` | Model name (passed as `-n`), e.g. `realesrgan-x4plus-anime`. |
+| `-n, --model NAME` | Model name (passed as `-n`), e.g. `realesrgan-x4plus-anime` (4x-only) or `realesr-animevideov3` (default; 2x/3x/4x). |
 | `--model-dir DIR` | Model directory (passed as `-m`). |
 | `-t, --tile-size N` | Tile size (passed as `-t`). |
 | `-g, --gpu-id N` | GPU id (passed as `-g`). |
@@ -65,10 +65,17 @@ paths) and writes results to an output directory:
 ## Notes
 
 - Real-ESRGAN ncnn-vulkan only supports integer scale factors (`-s 2|3|4`).
-  The tool runs Real-ESRGAN at the smallest integer scale ≥ the chosen factor
-  (2, 3, or 4) and keeps its native output untouched — no post-resize reshaping.
-  Both dimensions are multiplied by the same integer, so the original aspect
-  ratio is preserved exactly. (A 1.5x requirement therefore produces 2x output.)
+  The tool runs Real-ESRGAN at the smallest scale the model supports that is
+  ≥ the chosen factor and keeps its native output untouched — no post-resize
+  reshaping. Both dimensions are multiplied by the same integer, so the
+  original aspect ratio is preserved exactly. (A 1.5x requirement therefore
+  produces 2x output.)
+- **Model scales**: `realesr-animevideov3` (the default) has native x2/x3/x4
+  models, so 2x/3x/4x are all valid. `realesrgan-x4plus`,
+  `realesrgan-x4plus-anime`, and `realesrnet-x4plus` are **4x-only** — this
+  ncnn-vulkan build produces a broken tiled image if you pass `-s 2` or `-s 3`
+  to them, so the tool always runs those models at 4x (output will be 4x the
+  original dimensions).
 - Output images keep the input format (PNG, JPEG, WebP, BMP). JPEG/WebP
   outputs are saved at quality 95; EXIF orientation is preserved for JPEG/WebP.
 - Alpha channels depend on your Real-ESRGAN build (upstream

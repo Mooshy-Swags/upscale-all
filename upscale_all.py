@@ -33,6 +33,18 @@ except ImportError:  # pragma: no cover
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 PREFIX = "upscaled_"
 
+# Native scale factors each Real-ESRGAN ncnn-vulkan model supports without
+# corrupting the output. realesr-animevideov3 ships separate x2/x3/x4 models;
+# the x4plus/realesrnet models are 4x-only (using -s 2/3 on them produces a
+# broken tiled image).
+DEFAULT_MODEL = "realesr-animevideov3"
+MODEL_SCALES = {
+    "realesr-animevideov3": (2, 3, 4),
+    "realesrgan-x4plus": (4,),
+    "realesrgan-x4plus-anime": (4,),
+    "realesrnet-x4plus": (4,),
+}
+
 # (numerator, factor) with factor = numerator / 2
 FACTORS = [(3, 1.5), (4, 2.0), (5, 2.5), (6, 3.0), (7, 3.5), (8, 4.0)]
 
@@ -77,14 +89,15 @@ def parse_resolution(value: str) -> tuple[int, int]:
     )
 
 
-def choose_factor(width: int, height: int, target: tuple[int, int]):
-    """Return (factor, model_scale) or None if no upscale is needed.
+def choose_factor(width: int, height: int, target: tuple[int, int], model: str | None):
+    """Return (factor, model_scale, model_scales) or None if no upscale needed.
 
     Upscale is needed when either dimension is below the target resolution.
     The chosen factor is the smallest in FACTORS such that both scaled
     dimensions reach the target; if even 4.0x is insufficient, 4.0x is used.
     Real-ESRGAN only supports integer scales, so model_scale is the smallest
-    integer in {2, 3, 4} >= factor.
+    scale supported by the model that is >= factor. x4-only models always run
+    at their native 4x.
     """
     target_w, target_h = target
     if width >= target_w and height >= target_h:
@@ -97,8 +110,10 @@ def choose_factor(width: int, height: int, target: tuple[int, int]):
             break
 
     factor = chosen_num / 2
-    model_scale = 2 if factor <= 2 else 3 if factor <= 3 else 4
-    return factor, model_scale
+    allowed = MODEL_SCALES.get(model or DEFAULT_MODEL, (4,))
+    valid = [s for s in allowed if s >= factor]
+    model_scale = min(valid) if valid else max(allowed)
+    return factor, model_scale, allowed
 
 
 def resolve_binary(value: str | None) -> str:
@@ -232,17 +247,22 @@ def process_one(
     rel_out = rel.parent / (PREFIX + rel.name) if in_place else rel
     out_path = output_dir / rel_out
 
-    decision = choose_factor(width, height, target)
+    decision = choose_factor(width, height, target, args.model)
     if decision is None:
         if not args.dry_run:
             out_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, out_path)
         return "copied", f"{width}x{height} already >= {target[0]}x{target[1]}"
 
-    factor, model_scale = decision
+    factor, model_scale, allowed = decision
     out_w, out_h = width * model_scale, height * model_scale
     if factor == model_scale:
         desc = f"{width}x{height} -> {out_w}x{out_h} ({model_scale}x)"
+    elif allowed == (4,):
+        desc = (
+            f"{width}x{height} -> {out_w}x{out_h} "
+            f"(4x; model is 4x-only, {factor:.1f}x would suffice)"
+        )
     else:
         desc = (
             f"{width}x{height} -> {out_w}x{out_h} "
